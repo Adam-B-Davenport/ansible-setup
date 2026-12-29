@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+# Managed by Ansible - recover containers left stopped by an interrupted backup.
+STATE_FILE="{{ borg_backup_state_dir }}/running-containers"
+
+if [[ ! -s "$STATE_FILE" ]]; then
+    exit 0
+fi
+
+failed=0
+while IFS= read -r container; do
+    [[ -n "$container" ]] || continue
+    if ! docker start "$container" >/dev/null; then
+        echo "[ERROR] Failed to recover container $container" >&2
+        failed=1
+        continue
+    fi
+    running=false
+    for _ in {1..10}; do
+        running=$(docker inspect -f '{% raw %}{{.State.Running}}{% endraw %}' "$container" 2>/dev/null || echo false)
+        [[ "$running" == "true" ]] && break
+        sleep 1
+    done
+    if [[ "$running" != "true" ]]; then
+        echo "[ERROR] Container $container did not remain running" >&2
+        failed=1
+    fi
+done < "$STATE_FILE"
+
+if [[ "$failed" -eq 0 ]]; then
+    rm -f "$STATE_FILE"
+fi
+
+exit "$failed"

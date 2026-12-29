@@ -1,0 +1,12 @@
+# Managed by Ansible - recover containers interrupted by a backup.
+[Unit]
+Description=Recover containers interrupted by Docker backup
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/docker-backup-recover
+
+[Install]
+WantedBy=multi-user.target

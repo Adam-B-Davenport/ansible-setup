@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+# Managed by Ansible - run a backup while preserving the containers that were
+# running when the backup began. Containers are restarted on every exit path.
+STATE_DIR="{{ borg_backup_state_dir }}"
+STATE_FILE="$STATE_DIR/running-containers"
+LOCK_FILE="{{ borg_backup_lock_file }}"
+STOP_TIMEOUT={{ borg_container_stop_timeout }}
+
+mkdir -p "$STATE_DIR"
+chmod 0700 "$STATE_DIR"
+exec 9>"$LOCK_FILE"
+flock -n 9 || { echo "A Docker backup is already running" >&2; exit 75; }
+
+# A previous interrupted run must be recovered before a new run can replace
+# the state file. The boot recovery service normally handles this case.
+if [[ -s "$STATE_FILE" ]]; then
+    echo "A previous backup left containers pending recovery: $STATE_FILE" >&2
+    exit 75
+fi
+
+restore_containers() {
+    local backup_status=$?
+    local failed=0
+    local container
+
+    set +e
+    if [[ -s "$STATE_FILE" ]]; then
+        while IFS= read -r container; do
+            [[ -n "$container" ]] || continue
+            if ! docker start "$container" >/dev/null; then
+                echo "[ERROR] Failed to restart container $container" >&2
+                failed=1
+                continue
+            fi
+            # docker start can return successfully even when an entrypoint
+            # exits immediately. Keep the state file if that happens.
+            running=false
+            for _ in {1..10}; do
+                running=$(docker inspect -f '{% raw %}{{.State.Running}}{% endraw %}' "$container" 2>/dev/null || echo false)
+                [[ "$running" == "true" ]] && break
+                sleep 1
+            done
+            if [[ "$running" != "true" ]]; then
+                echo "[ERROR] Container $container did not remain running" >&2
+                failed=1
+            fi
+        done < "$STATE_FILE"
+
+        # Keep the state for the boot recovery service if any restart failed.
+        if [[ "$failed" -eq 0 ]]; then
+            rm -f "$STATE_FILE"
+        fi
+    fi
+
+    if [[ "$backup_status" -ne 0 ]]; then
+        return "$backup_status"
+    fi
+    return "$failed"
+}
+# EXIT runs for normal failure and for shell termination; it is intentionally
+# the single cleanup path so recovery is not attempted twice.
+trap restore_containers EXIT
+
+{% if borg_stop_all_containers %}
+# Capture only containers that were running before this backup. Never use
+# `docker ps -a` here: intentionally stopped and one-shot containers must stay
+# stopped.
+tmp_state="${STATE_FILE}.tmp.$$"
+docker ps -q > "$tmp_state"
+mv -f "$tmp_state" "$STATE_FILE"
+chmod 0600 "$STATE_FILE"
+
+if [[ -s "$STATE_FILE" ]]; then
+    echo "[INFO] Gracefully stopping running containers (timeout: ${STOP_TIMEOUT}s)..."
+    while IFS= read -r container; do
+        [[ -n "$container" ]] || continue
+        docker stop --time "$STOP_TIMEOUT" "$container" >/dev/null
+    done < "$STATE_FILE"
+else
+    echo "[INFO] No running containers to stop."
+fi
+{% else %}
+echo "[INFO] Container stopping disabled."
+{% endif %}
+
+if [[ "$#" -gt 0 ]]; then
+    echo "[INFO] Running backup command: $*"
+    "$@"
+else
+    echo "[INFO] Running borgmatic"
+    /usr/bin/borgmatic --verbosity -2
+fi

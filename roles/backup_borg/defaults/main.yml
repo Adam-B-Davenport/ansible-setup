@@ -25,8 +25,13 @@ borg_excludes:
 borg_daily_time: "02:30:00"            # HH:MM:SS for daily timer
 borg_weekly_check_calendar: "Sun 04:00:00"  # systemd OnCalendar for weekly check
 
-# Behavior
+# Behavior. Containers are stopped gracefully by the backup wrapper, which
+# records only containers that were running and restores them on failure.
 borg_stop_all_containers: true
+# Maximum graceful shutdown wait per container before Docker sends SIGKILL.
+borg_container_stop_timeout: 300
+borg_backup_state_dir: /var/lib/docker-backup
+borg_backup_lock_file: /run/docker-backup.lock
 
 # Healthchecks (optional)
 borg_healthchecks_url: ""

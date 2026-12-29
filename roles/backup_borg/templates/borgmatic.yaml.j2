@@ -29,16 +29,8 @@ consistency:
     - archives
   check_last: 4
 
-hooks:
-  before_backup:
-{% if borg_stop_all_containers %}
-    - "bash -lc 'docker ps -q | xargs -r docker stop'"
-{% endif %}
-  after_backup:
-{% if borg_stop_all_containers %}
-    - "bash -lc 'docker ps -aq | xargs -r docker start'"
-{% endif %}
 {% if borg_healthchecks_url | length > 0 %}
+hooks:
   on_success:
     - "bash -lc 'curl -fsS -m 10 --retry 5 -o /dev/null {{ borg_healthchecks_url }}/success'"
   on_error:

@@ -1,0 +1,6 @@
+---
+container_name: tubesync
+
+dashboard_url: "http://tubesync.home"
+
+homer_category: media

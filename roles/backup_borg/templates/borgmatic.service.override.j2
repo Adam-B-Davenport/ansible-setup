@@ -1,0 +1,7 @@
+# Managed by Ansible - run borgmatic through the Docker backup wrapper.
+[Service]
+# The packaged unit references an optional encrypted credential. Encryption is
+# disabled in this setup, so do not require that credential.
+LoadCredentialEncrypted=
+ExecStart=
+ExecStart=/usr/bin/systemd-inhibit --who="borgmatic" --what="sleep:shutdown" --why="Prevent interrupting scheduled backup" /usr/local/sbin/docker-backup-run /usr/bin/borgmatic --verbosity -2

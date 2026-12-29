@@ -2,9 +2,9 @@
 set -euo pipefail
 
 # Managed by Ansible - Manual Borg backup for Docker data
-# - Stops all containers (if configured in borgmatic hooks)
-# - Runs borgmatic create+prune with stats
-# - Starts containers again (via hooks)
+# - Gracefully stops running containers when configured
+# - Runs borgmatic through the recovery-safe wrapper
+# - Restarts exactly the containers that were running before the backup
 
 # Optional: allow verbose flag
 VERBOSE="--verbosity 1 --stats"
@@ -13,5 +13,5 @@ if [[ ${1-} == "--quiet" ]]; then
 fi
 
 # Execute borgmatic create then prune (modern borgmatic uses subcommands)
-/usr/bin/borgmatic $VERBOSE create
+/usr/local/sbin/docker-backup-run /usr/bin/borgmatic $VERBOSE create
 /usr/bin/borgmatic $VERBOSE prune

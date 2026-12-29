@@ -1,0 +1,29 @@
+---
+- name: Make sure the {{ container_name }} container is created and running
+  docker_container:
+    name: "{{ container_name }}"
+    image: ghcr.io/meeb/tubesync:latest
+    pull: yes
+    privileged: no
+    labels:
+      "flame.type": "application"
+      "flame.name": "Tubesync"
+      "flame.url": "{{ dashboard_url }}"
+      "flame.icon": "custom"
+    state: "started"
+    env:
+      "PUID": "{{ guid }}"
+      "PGID": "{{ guid }}"
+      "TZ": "{{ timezone }}"
+      "VERSION": "latest"
+      "VIRTUAL_HOST": "tubesync.home"
+      "VIRTUAL_PORT": "4848"
+    volumes:
+      - "{{ docker_dir }}/{{ container_name }}:/config"
+      - "/etc/localtime:/etc/localtime:ro"
+      - "/tank/youtube:/downloads"
+    restart_policy: always
+    ports:
+      - 4848:4848
+    exposed_ports:
+      - 4848
